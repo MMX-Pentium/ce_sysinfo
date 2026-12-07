@@ -87,16 +87,8 @@ static void Collect(void)
         if(reports[i]) { reports[i][0]=0; Report(i,L"CE System Information - %s",CategoryNames[i]); Report(i,L"--------------------------------------------------"); }
         else allocationFailed=TRUE;
     }
-    Report(CAT_SUMMARY,L"Read-only snapshot. Values are reported by the running OS / compatibility layer.");
+    Report(CAT_SUMMARY,L"Read-only snapshot reported by Windows CE and its device drivers.");
     Report(CAT_SUMMARY,L"Unsupported APIs are listed as unavailable; hardware identity may be sensitive.");
-    if(Lookup(CoreModule,L"WceclInitAudioSession")) {
-        Report(CAT_SUMMARY,L"WCECL detected: some API values are compatibility settings or capped host values.");
-        Report(CAT_CPU,L"WCECL: GetSystemInfo describes the host API view; HAL information may differ.");
-        Report(CAT_MEMORY,L"WCECL: memory values may be capped; RAM/store division is a compatibility setting.");
-        Report(CAT_POWER,L"WCECL: GetSystemPowerStatusEx backup-battery fields are compatibility defaults, not a physical backup-battery measurement.");
-        Report(CAT_STORAGE,L"WCECL: GetStoreInformation reports host filesystem capacity through the CE Object Store API.");
-        Report(CAT_DISPLAY,L"WCECL: display color depth can be capped for CE compatibility.");
-    }
     SYSTEMTIME t; GetLocalTime(&t);
     Report(CAT_SUMMARY,L"Captured: %04u-%02u-%02u %02u:%02u:%02u",t.wYear,t.wMonth,t.wDay,t.wHour,t.wMinute,t.wSecond);
     CollectCore(); CollectExtras(); CollectProcesses();

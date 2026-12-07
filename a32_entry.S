@@ -1,6 +1,5 @@
-/* Same literal/BX entry pattern as Phase I; the C body is also ARMv4T A32.
- * pelauncher supplies the four WinMain arguments and an interworking LR.
- * Tail-call preserves that LR and the caller's 8-byte stack alignment.
+/* Windows CE calls the EXE entry with the four Unicode WinMain arguments.
+ * Tail-call the ARMv4T C body while preserving the OS return address and SP.
  */
 .syntax unified
 .arm

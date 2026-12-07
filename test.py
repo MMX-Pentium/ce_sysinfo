@@ -2,7 +2,7 @@
 """Run reporting/export smoke tests as actual A32 code on QEMU ARMv4T.
 
 Run build.py first. WinCE API calls are mocked, so this does not replace
-real Windows CE / WCECL validation of the GUI and information collectors.
+real Windows CE validation of the GUI and information collectors.
 """
 import argparse
 from pathlib import Path

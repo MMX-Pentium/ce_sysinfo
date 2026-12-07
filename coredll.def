@@ -1,6 +1,7 @@
 ; WinCE COREDLL names and SDK ordinals used by CE System Information.
-; Selected from WCECL-and-PELauncher-for-ARMNT COREDLL/Exports.def;
-; Ex2 and power-state ordinals also match the installed CE import definitions.
+; Native Windows CE Unicode/ARM COREDLL entry points.
+; Ordinals checked against the Windows Mobile 6.0 coredll.lib listing:
+; https://blog.ch3cooh.jp/entry/20130417/1366182420
 LIBRARY COREDLL.dll
 EXPORTS
     CloseHandle @553 NONAME

@@ -1,10 +1,10 @@
 """Small ELF32/A32 -> PE32 packer; no external Python dependencies.
 
-LLVM's ARMNT COFF backend mandates Thumb-2. Keep clang's genuine ARMv4T
-ELF code and its relocation records, and wrap those sections in a CE PE.
+Keep clang's ARMv4T ELF code and relocation records, and write a native
+Windows CE PE32 image with ARM machine type and the CE GUI subsystem.
 Only ABS32/TARGET1 relocations become PE HIGHLOW records; relative ARM
 branches stay untouched. The Windows loader still resolves a normal ordinal
-COREDLL IAT. This avoids shipping Thumb import thunks inside an A32 test.
+COREDLL IAT. Import veneers remain ARMv4T code throughout the image.
 """
 from pathlib import Path
 import struct
@@ -46,7 +46,7 @@ def import_payload(names, exports):
     """Return an RVA-independent import blob and IAT offsets.
 
     One COREDLL descriptor plus null descriptor, separate ILT and IAT,
-    ordinal thunks exactly matching Phase I's NONAME import library.
+    ordinal thunks for the native COREDLL import table.
     """
     n = len(names)
     ilt, iat = 40, 40+4*(n+1)
@@ -108,21 +108,6 @@ def rva_offset(data,rva):
             return rp+rva-va
     raise ValueError(f'unmapped RVA {rva:#x}')
 
-def patch_identity(data):
-    """Phase I patch_identity field pattern: ARM, CE4, subsystem9, A32 EP.
-
-    Clear RELOCS_STRIPPED and DLL characteristics, retain .reloc, no ASLR.
-    """
-    pe,opt,_,_=pe_parts(data)
-    struct.pack_into('<H',data,pe+4,0x01c0)
-    struct.pack_into('<H',data,pe+22,struct.unpack_from('<H',data,pe+22)[0]&~1)
-    ep=struct.unpack_from('<I',data,opt+16)[0]&~1
-    struct.pack_into('<I',data,opt+16,ep)
-    struct.pack_into('<HH',data,opt+48,4,0)
-    struct.pack_into('<I',data,opt+64,0)
-    struct.pack_into('<HH',data,opt+68,9,0)
-    return ep
-
 def write_pe(elf_path, out, names, exports):
     elf=Elf(elf_path)
     symbols={s[0]:s[1] for s in elf.symbols()}
@@ -147,8 +132,8 @@ def write_pe(elf_path, out, names, exports):
     data=bytearray(headers)
     data[:2]=b'MZ'; struct.pack_into('<I',data,0x3c,0x80)
     data[0x80:0x84]=b'PE\0\0'
-    # Start with ARMNT/windows identity, then apply exactly the CE patch below.
-    struct.pack_into('<HHIIIHH',data,0x84,0x1c4,len(sections),0,0,0,224,0x102)
+    # Emit the Windows CE ARM identity directly.
+    struct.pack_into('<HHIIIHH',data,0x84,0x1c0,len(sections),0,0,0,224,0x102)
     opt=0x98
     struct.pack_into('<HBB',data,opt,0x10b,14,0)
     raw_code=sum(align(len(s[3]),FA) for s in sections if s[4]&0x20)
@@ -160,7 +145,7 @@ def write_pe(elf_path, out, names, exports):
     struct.pack_into('<3I',data,opt+28,BASE,SA,FA)
     struct.pack_into('<6H',data,opt+40,4,0,0,0,4,0)
     struct.pack_into('<4I',data,opt+52,0,align(rrva+len(reloc),SA),headers,0)
-    struct.pack_into('<HH',data,opt+68,2,0)
+    struct.pack_into('<HH',data,opt+68,9,0)
     struct.pack_into('<6I',data,opt+72,0x100000,0x10000,0x100000,0x10000,0,16)
     struct.pack_into('<II',data,opt+96+8,irva,40)
     struct.pack_into('<II',data,opt+96+5*8,rrva,len(reloc))
@@ -172,16 +157,35 @@ def write_pe(elf_path, out, names, exports):
         rs=align(len(payload),FA)
         struct.pack_into('<6IHHI',data,off+8,size,rva,rs,rp,0,0,0,0,characteristics)
         data.extend(payload); data.extend(b'\0'*(rs-len(payload)))
-    patch_identity(data)
     Path(out).write_bytes(data)
     return len(fixups)
 
-def verify_pe(path):
+def verify_pe(path, expected_ordinals=None):
     data=Path(path).read_bytes(); pe,opt,_,_=pe_parts(data)
     assert struct.unpack_from('<H',data,pe+4)[0]==0x01c0
     assert struct.unpack_from('<H',data,opt+68)[0]==9
     assert struct.unpack_from('<H',data,opt+70)[0]==0
     assert struct.unpack_from('<H',data,pe+22)[0]&1==0
+    imports,imports_size=struct.unpack_from('<II',data,opt+104)
+    assert imports and imports_size>=40
+    desc=rva_offset(data,imports)
+    ilt,_,_,dll,iat=struct.unpack_from('<5I',data,desc)
+    dll_offset=rva_offset(data,dll)
+    assert data[dll_offset:].split(b'\0',1)[0].lower()==b'coredll.dll'
+    assert data[desc+20:desc+40]==bytes(20),'unexpected second import descriptor'
+    ilt_offset,iat_offset=rva_offset(data,ilt),rva_offset(data,iat)
+    ordinals=[]
+    while True:
+        index=len(ordinals)*4
+        lookup=struct.unpack_from('<I',data,ilt_offset+index)[0]
+        thunk=struct.unpack_from('<I',data,iat_offset+index)[0]
+        assert lookup==thunk,'IAT and lookup table differ'
+        if not lookup: break
+        assert lookup&0xffff0000==0x80000000 and lookup&0xffff
+        ordinals.append(lookup&0xffff)
+    if expected_ordinals is not None:
+        assert ordinals==list(expected_ordinals),'COREDLL ordinal imports differ from the CE definitions'
+    print(f'COREDLL import table verified: {len(ordinals)} ordinal imports')
     entry=struct.unpack_from('<I',data,opt+16)[0]
     assert entry and not entry&1
     off=rva_offset(data,entry)

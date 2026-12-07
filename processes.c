@@ -28,9 +28,12 @@ void CollectProcesses(void)
     ProcessEnum next=(ProcessEnum)Optional(CAT_PROCESSES,lib,L"Process32Next");
     ModuleEnum modFirst=(ModuleEnum)Optional(CAT_MODULES,lib,L"Module32First");
     ModuleEnum modNext=(ModuleEnum)Optional(CAT_MODULES,lib,L"Module32Next");
-    Close close=(Close)Lookup(lib,L"CloseToolhelp32Snapshot");
-    /* CE6+ and WCECL accept CloseHandle; older CE has a dedicated close API. */
-    if(!close) close=CloseHandle;
+    Close close=(Close)Optional(CAT_PROCESSES,lib,L"CloseToolhelp32Snapshot");
+    /* CE snapshots must be released by Toolhelp, not by CloseHandle. */
+    if(!close) {
+        Report(CAT_MODULES,L"[unavailable] CloseToolhelp32Snapshot: export not present");
+        FreeLibrary(lib); return;
+    }
     if(snapshot && first && next) {
         HANDLE h=snapshot(2,0); /* TH32CS_SNAPPROCESS */
         if(h==INVALID_HANDLE_VALUE || !h) Failure(CAT_PROCESSES,L"CreateToolhelp32Snapshot(PROCESS)",GetLastError());
@@ -46,7 +49,8 @@ void CollectProcesses(void)
                 p.size=sizeof(p); more=next(h,&p);
                 if(!more && GetLastError()!=ERROR_NO_MORE_FILES) Failure(CAT_PROCESSES,L"Process32Next",GetLastError());
             }
-            close(h); Report(CAT_PROCESSES,L"Processes listed: %u",count);
+            if(!close(h)) Failure(CAT_PROCESSES,L"CloseToolhelp32Snapshot",GetLastError());
+            Report(CAT_PROCESSES,L"Processes listed: %u",count);
             Report(CAT_SUMMARY,L"Processes listed: %u",count);
         }
     }
@@ -56,7 +60,7 @@ void CollectProcesses(void)
         else {
             CE_MODULE m; memset(&m,0,sizeof(m)); m.size=sizeof(m);
             BOOL more=modFirst(h,&m); unsigned count=0;
-            Report(CAT_MODULES,L"Modules visible in the current-process snapshot (PID=0); scope differs by CE version.");
+            Report(CAT_MODULES,L"Modules loaded by the current Windows CE process (snapshot PID=0).");
             if(!more && GetLastError()!=ERROR_NO_MORE_FILES) Failure(CAT_MODULES,L"Module32First",GetLastError());
             while(more) {
                 m.name[MAX_PATH-1]=m.path[MAX_PATH-1]=0;
@@ -66,7 +70,8 @@ void CollectProcesses(void)
                 m.size=sizeof(m); more=modNext(h,&m);
                 if(!more && GetLastError()!=ERROR_NO_MORE_FILES) Failure(CAT_MODULES,L"Module32Next",GetLastError());
             }
-            close(h); Report(CAT_MODULES,L"Modules listed: %u",count);
+            if(!close(h)) Failure(CAT_MODULES,L"CloseToolhelp32Snapshot",GetLastError());
+            Report(CAT_MODULES,L"Modules listed: %u",count);
         }
     }
     FreeLibrary(lib);

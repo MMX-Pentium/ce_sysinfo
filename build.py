@@ -7,7 +7,6 @@ import re
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 
 HERE = Path(__file__).resolve().parent
 BUILD = HERE / 'build'
@@ -59,7 +58,6 @@ def compiler_flags(llvm):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--repo', type=Path, help='Optionally verify imports against a built WCECL repository')
     parser.add_argument('--llvm', type=Path, default=Path('/opt/llvm-mingw'))
     parser.add_argument('--deploy', type=Path, help='Also copy the EXE to this existing directory')
     args = parser.parse_args()
@@ -118,20 +116,15 @@ def main():
     assert all(not (s[1] & 1) for s in elf.symbols() if s[3] & 15 == 2), 'Thumb function'
     out = DIST / 'ce_sysinfo.exe'
     relocations = write_pe(elf_path, out, names, exports)
-    verify_pe(out)
+    verify_pe(out, [exports[name].ordinal for name in names])
     run([args.llvm / 'bin/llvm-readobj', '--arch-specific', elf_path], BUILD / 'arm_attributes.txt')
     assert 'ARM v4T' in (BUILD / 'arm_attributes.txt').read_text()
     run([args.llvm / 'bin/llvm-readobj', '--file-headers', '--coff-imports', '--coff-basereloc', out],
         BUILD / 'pe_verification.txt')
     run([args.llvm / 'bin/llvm-objdump', '-d', elf_path], BUILD / 'a32_disassembly.txt')
-    if args.repo:
-        repo = args.repo.resolve()
-        run([sys.executable, repo / 'scripts/check_wce_imports.py', '--shim-dir', repo / 'dist',
-             '--status', repo / 'compatibility/api_status.json', out])
     manifest = {'file': str(out), 'bytes': out.stat().st_size, 'machine': '0x01C0',
                 'subsystem': 9, 'architecture': 'ARMv4T/A32', 'static_imports': names,
-                'relocations': relocations, 'runtime_verified': False,
-                'wcecl_imports_verified': bool(args.repo)}
+                'relocations': relocations, 'runtime_verified': False}
     (BUILD / 'verification.json').write_text(json.dumps(manifest, indent=2) + '\n')
     if args.deploy:
         if not args.deploy.is_dir():

@@ -479,13 +479,6 @@ static void CollectAudio(void)
     PFN_WAVEINGETDEVCAPS inCaps = RESOLVE(PFN_WAVEINGETDEVCAPS, CAT_AUDIO,
                                           CoreModule, L"waveInGetDevCaps");
 
-    if (outCaps == NULL)
-        outCaps = RESOLVE_QUIET(PFN_WAVEOUTGETDEVCAPS, CoreModule,
-                                L"waveOutGetDevCapsW");
-    if (inCaps == NULL)
-        inCaps = RESOLVE_QUIET(PFN_WAVEINGETDEVCAPS, CoreModule,
-                               L"waveInGetDevCapsW");
-
     if (outCount != NULL) {
         UINT count = outCount();
         UINT i;
@@ -894,9 +887,6 @@ static void CollectNetwork(void)
                                                   CAT_NETWORK, module,
                                                   L"GetAdaptersInfo");
 
-        if (getAdapters == NULL)
-            getAdapters = RESOLVE_QUIET(PFN_GETADAPTERSINFO, module,
-                                        L"GetAdaptersInfo@8");
         if (getAdapters != NULL)
             ReportAdapters(getAdapters);
         FreeLibrary(module);
